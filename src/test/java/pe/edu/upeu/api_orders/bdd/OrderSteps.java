@@ -24,7 +24,7 @@ public class OrderSteps {
         order.setCustomer(customer);
         order.setAmount(amount);
         
-        response = restTemplate.postForEntity("http://localhost:8080" + path, order, Order.class);
+        response = restTemplate.postForEntity("http://localhost:8086" + path, order, Order.class);
     }
 
     @Then("the response status should be {int}")

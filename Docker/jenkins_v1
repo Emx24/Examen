@@ -72,7 +72,7 @@ pipeline {
 
                     echo 'Desplegando contenedor...'
                     // Ya no necesitamos detenerlo aquí porque lo hicimos en el Clean Environment
-                    sh "docker run -d --name ${APP_NAME} -p 8080:8080 ${DOCKER_IMAGE}"
+                    sh "docker run -d --name ${APP_NAME} -p 8086:8086 ${DOCKER_IMAGE}"
                 }
             }
         }
