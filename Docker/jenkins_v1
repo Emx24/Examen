@@ -7,9 +7,7 @@ pipeline {
     }
 
     environment {
-        // 🔗 CAMBIA ESTO POR TU URL DE GITHUB
         REPO_URL = 'https://github.com/Emx24/Examen.git'
-        
         APP_NAME = 'demo-crud-repaso'
         DOCKER_IMAGE = 'demo-crud-repaso:latest'
         SONAR_CREDENTIAL_ID = 'SonarQube' 
@@ -19,17 +17,24 @@ pipeline {
         stage('📥 Checkout') {
             steps {
                 echo "Clonando proyecto desde ${REPO_URL}..."
-                // Limpia el espacio de trabajo antes de clonar
                 cleanWs()
-                // Clona la rama master (asegúrate de si es 'master' o 'main')
                 git branch: 'master', url: "${REPO_URL}"
+            }
+        }
+
+        stage('🧹 Clean Environment') {
+            steps {
+                echo 'Liberando el puerto 8080 (Deteniendo contenedor anterior)...'
+                // Forzamos la detención del contenedor antes de los tests
+                sh "docker stop ${APP_NAME} || true"
+                sh "docker rm ${APP_NAME} || true"
             }
         }
 
         stage('🏗️ Build & Test') {
             steps {
                 echo 'Compilando y ejecutando pruebas con JaCoCo...'
-                sh 'mvn clean install'
+                sh 'mvn clean install -B -e'
             }
         }
 
@@ -37,10 +42,9 @@ pipeline {
             steps {
                 timeout(time: 10, unit: 'MINUTES') {
                     echo '📊 === INICIO: ANÁLISIS DE CALIDAD ==='
-                    // Asegúrate de que 'sonarqube' sea el nombre exacto en Administrar Jenkins -> System
                     withSonarQubeEnv('sonarqube') {
                         sh """
-                            mvn org.sonarsource.scanner.maven:sonar-maven-plugin:3.9.0.2155:sonar \
+                            mvn org.sonarsource.scanner.maven:sonar-maven-plugin:3.9.0.2155:sonar -B \
                             -Dsonar.projectKey=${APP_NAME} \
                             -Dsonar.projectName=${APP_NAME} \
                             -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
@@ -54,7 +58,7 @@ pipeline {
         stage('🎯 Quality Gate') {
             steps {
                 echo 'Esperando resultado de SonarQube...'
-                timeout(time: 5, unit: 'MINUTES') {
+                timeout(time: 10, unit: 'MINUTES') {
                     waitForQualityGate abortPipeline: true
                 }
             }
@@ -67,15 +71,8 @@ pipeline {
                     sh "docker build -t ${DOCKER_IMAGE} ."
 
                     echo 'Desplegando contenedor...'
-                    try {
-                        sh "docker stop ${APP_NAME} || true"
-                        sh "docker rm ${APP_NAME} || true"
-                    } catch (Exception e) {
-                        echo "No había contenedores previos."
-                    }
-
-                    // Ejecución en puerto 8082
-                    sh "docker run -d --name ${APP_NAME} -p 8082:8082 ${DOCKER_IMAGE}"
+                    // Ya no necesitamos detenerlo aquí porque lo hicimos en el Clean Environment
+                    sh "docker run -d --name ${APP_NAME} -p 8080:8080 ${DOCKER_IMAGE}"
                 }
             }
         }
