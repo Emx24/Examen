@@ -1,0 +1,92 @@
+// 🚀 Jenkinsfile para demo-crud-repaso (H2 Database)
+pipeline {
+    agent any
+
+    tools {
+        maven 'MAVEN_HOME' 
+    }
+
+    environment {
+        // 🔗 CAMBIA ESTO POR TU URL DE GITHUB
+        REPO_URL = 'https://github.com/Emx24/Examen.git'
+        
+        APP_NAME = 'demo-crud-repaso'
+        DOCKER_IMAGE = 'demo-crud-repaso:latest'
+        SONAR_CREDENTIAL_ID = 'SonarQube' 
+    }
+
+    stages {
+        stage('📥 Checkout') {
+            steps {
+                echo "Clonando proyecto desde ${REPO_URL}..."
+                // Limpia el espacio de trabajo antes de clonar
+                cleanWs()
+                // Clona la rama master (asegúrate de si es 'master' o 'main')
+                git branch: 'master', url: "${REPO_URL}"
+            }
+        }
+
+        stage('🏗️ Build & Test') {
+            steps {
+                echo 'Compilando y ejecutando pruebas con JaCoCo...'
+                sh 'mvn clean install'
+            }
+        }
+
+        stage('Sonar Analysis') {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    echo '📊 === INICIO: ANÁLISIS DE CALIDAD ==='
+                    // Asegúrate de que 'sonarqube' sea el nombre exacto en Administrar Jenkins -> System
+                    withSonarQubeEnv('sonarqube') {
+                        sh """
+                            mvn org.sonarsource.scanner.maven:sonar-maven-plugin:3.9.0.2155:sonar \
+                            -Dsonar.projectKey=${APP_NAME} \
+                            -Dsonar.projectName=${APP_NAME} \
+                            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+                        """
+                    }
+                    echo '✅ === FIN: ANÁLISIS DE CALIDAD COMPLETADO ==='
+                }
+            }
+        }
+
+        stage('🎯 Quality Gate') {
+            steps {
+                echo 'Esperando resultado de SonarQube...'
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('🚀 Docker Build & Deploy') {
+            steps {
+                script {
+                    echo 'Construyendo imagen Docker...'
+                    sh "docker build -t ${DOCKER_IMAGE} ."
+
+                    echo 'Desplegando contenedor...'
+                    try {
+                        sh "docker stop ${APP_NAME} || true"
+                        sh "docker rm ${APP_NAME} || true"
+                    } catch (Exception e) {
+                        echo "No había contenedores previos."
+                    }
+
+                    // Ejecución en puerto 8082
+                    sh "docker run -d --name ${APP_NAME} -p 8082:8082 ${DOCKER_IMAGE}"
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo '✅ ¡Pipeline finalizado con éxito!'
+        }
+        failure {
+            echo '❌ El pipeline falló.'
+        }
+    }
+}
